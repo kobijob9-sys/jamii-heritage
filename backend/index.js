@@ -1,10 +1,10 @@
-import { Client } from "@neondatabase/serverless";
+import { neon } from "@neondatabase/serverless";
 
 const ALLOWED_ORIGIN = "https://kobijob9-sys.github.io";
 
 function corsHeaders(origin) {
   return {
-    "Access-Control-Allow-Origin": origin === ALLOWED_ORIGIN ? origin : ALLOWED_ORIGIN,
+    "Access-Control-Allow-Origin": origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : ALLOWED_ORIGIN,
     "Access-Control-Allow-Methods": "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
@@ -50,22 +50,21 @@ export default {
         return json({ success: false, message: "Database secret DATABASE_URL is not configured." }, 503, origin);
       }
 
-      const client = new Client(env.DATABASE_URL);
       try {
-        await client.connect();
-        const result = await client.query(`
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql`
           SELECT
             current_database() AS database_name,
             (SELECT COUNT(*)::int FROM information_schema.tables
              WHERE table_schema = 'public' AND table_type = 'BASE TABLE') AS table_count,
             (SELECT COUNT(*)::int FROM counties) AS county_count,
             (SELECT COUNT(*)::int FROM heritage_categories) AS category_count
-        `);
+        `;
         return json({
           success: true,
           service: "Jamii Heritage API",
           database: "connected",
-          checks: result.rows[0]
+          checks: rows[0]
         }, 200, origin);
       } catch (error) {
         console.error("Database health check failed:", error?.message || error);
@@ -75,8 +74,6 @@ export default {
           database: "connection_failed",
           message: "The Worker could not complete the database check. Review the Worker logs and DATABASE_URL secret."
         }, 500, origin);
-      } finally {
-        try { await client.end(); } catch {}
       }
     }
 
